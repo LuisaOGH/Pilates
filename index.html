@@ -439,6 +439,11 @@
             </div>
           </div>
 
+          <div class="control-box" style="margin-top:12px">
+            <label for="voiceSelect">Voz de la guía</label>
+            <select id="voiceSelect"><option value="">Automática (España)</option></select>
+          </div>
+
           <div class="tutor-box">
             <div class="breath-row">
               <div class="breath-orb" id="breathOrb">Pausa</div>
@@ -784,10 +789,24 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
     let run = 0, wakeLock = null, esVoice = null;
     const synth = window.speechSynthesis;
     function pickVoice() {
-      const v = synth ? synth.getVoices() : [];
-      esVoice = v.find(x => x.lang.replace("_","-") === "es-ES") || v.find(x => x.lang.startsWith("es")) || null;
+      const lang = v => v.lang.replace("_", "-").toLowerCase();
+      const list = (synth ? synth.getVoices() : []).filter(v => lang(v).startsWith("es"))
+        .sort((x, y) => (lang(y) === "es-es") - (lang(x) === "es-es"));
+      let saved = ""; try { saved = localStorage.getItem("atelier_voz") || ""; } catch (e) {}
+      esVoice = list.find(v => v.voiceURI === saved) || list.find(v => lang(v) === "es-es") || null;
+      const sel = document.getElementById("voiceSelect");
+      sel.innerHTML = "";
+      sel.add(new Option("Automática (España)", ""));
+      list.forEach(v => sel.add(new Option(`${v.name} (${v.lang})`, v.voiceURI)));
+      sel.value = list.some(v => v.voiceURI === saved) ? saved : "";
+      sel.onchange = () => {
+        try { localStorage.setItem("atelier_voz", sel.value); } catch (e) {}
+        stopTutor(); pickVoice();
+        speakText("Hola. Esta es la voz que te va a guiar.");
+      };
     }
-    if (synth) { pickVoice(); synth.onvoiceschanged = pickVoice; }
+    if (synth) synth.onvoiceschanged = pickVoice;
+    setTimeout(() => synth && pickVoice(), 0);
 
     function speakText(text, rate = 0.88) {
       return new Promise(done => {
