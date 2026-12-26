@@ -440,13 +440,13 @@
           </div>
 
           <div class="control-box" style="margin-top:12px">
-            <label for="voiceSelect">Voz de la guía</label>
+            <label for="voiceSelect">Voz de la guía (versión 9)</label>
             <select id="voiceSelect"><option value="">Automática (España)</option></select>
           </div>
 
           <div class="tutor-box">
             <div class="breath-row">
-              <div class="breath-orb" id="breathOrb">Pausa</div>
+              <button type="button" class="breath-orb" id="breathOrb" aria-label="Pausar o continuar la guía">Pausa</button>
               <div style="flex:1">
                 <div style="font-weight:700;font-size:14px;" id="tutorStatus">Entrenador de voz listo</div>
                 <div style="font-size:13px;color:var(--espresso-muted);margin-top:3px;" id="tutorScript"></div>
@@ -790,8 +790,9 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
     const synth = window.speechSynthesis;
     function pickVoice() {
       const lang = v => v.lang.replace("_", "-").toLowerCase();
-      const list = (synth ? synth.getVoices() : []).filter(v => lang(v).startsWith("es"))
-        .sort((x, y) => (lang(y) === "es-es") - (lang(x) === "es-es"));
+      const score = v => (lang(v) === "es-es" ? 10 : 0) + (/m[oó]nica|marisol|jorge|google/i.test(v.name) ? 2 : 0) + (/premium|enhanced|mejorad/i.test(v.name + v.voiceURI) ? 1 : 0);
+      const list = (synth ? synth.getVoices() : []).filter(v => lang(v).startsWith("es") && !/eloquence|speech\.synthesis|eddy|flo\b|grandma|grandpa|abuel|reed|rocko|sandy|shelley/i.test(v.name + " " + v.voiceURI))
+        .sort((x, y) => score(y) - score(x));
       let saved = ""; try { saved = localStorage.getItem("atelier_voz") || ""; } catch (e) {}
       esVoice = list.find(v => v.voiceURI === saved) || list.find(v => lang(v) === "es-es") || null;
       const sel = document.getElementById("voiceSelect");
@@ -806,12 +807,13 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
       };
     }
     if (synth) synth.onvoiceschanged = pickVoice;
-    setTimeout(() => synth && pickVoice(), 0);
+    [0, 500, 1500, 4000].forEach(t => setTimeout(() => synth && pickVoice(), t));
 
     function speakText(text, rate = 0.88) {
       return new Promise(done => {
         if (!synth || !text) return done();
         if (synth.speaking || synth.pending) synth.cancel();
+        if (!esVoice) pickVoice();
         const u = new SpeechSynthesisUtterance(text);
         u.lang = "es-ES"; u.rate = rate; if (esVoice) u.voice = esVoice;
         const guard = setTimeout(done, 3000 + text.length * 110);
@@ -822,8 +824,27 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
     }
     const wait = ms => new Promise(r => { breathTimer = setTimeout(r, ms); });
 
+    let running = false, paused = false, resume = null;
+    const gate = () => paused ? new Promise(r => resume = r) : Promise.resolve();
+    function togglePause() {
+      if (!running) return startGuide(false);
+      paused = !paused;
+      const orb = document.getElementById("breathOrb");
+      if (paused) {
+        if (synth) synth.cancel();
+        orb.textContent = "Seguir";
+        document.getElementById("tutorStatus").textContent = "En pausa. Toca el círculo para seguir";
+      } else {
+        orb.textContent = "Pausa";
+        document.getElementById("tutorStatus").textContent = "Continuamos";
+        if (resume) resume();
+      }
+    }
+
     function stopTutor() {
       run++;
+      running = paused = false;
+      if (resume) resume();
       clearTimeout(breathTimer);
       if (synth) synth.cancel();
       if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
@@ -848,6 +869,7 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
       await speakText(`${ex.nombre}. ${ex.instrucciones} ${ex.guion_voz_inicio || ""}`);
       for (let r = 1; r <= total && alive(); r++) {
         const phase = async (label, say, secs, open) => {
+          await gate();
           if (!alive()) return;
           $("tutorStatus").textContent = `Repetición ${r} de ${total}: ${label.toLowerCase()}`;
           $("breathOrb").textContent = label;
@@ -860,6 +882,7 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
         if (ex.ritmo_hold_s) await phase("Mantén", "Mantén suave", ex.ritmo_hold_s, true);
         await phase("Espira", "Suelta el aire", ex.ritmo_exhale_s || 5, false);
         if (alive()) await wait((ex.descanso_s || 1) * 1000);
+        await gate();
       }
       if (!alive()) { log(); return false; }
       log();
@@ -878,13 +901,17 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
       if (!list.length) { document.getElementById("tutorStatus").textContent = "Marca al menos un ejercicio de la lista"; return; }
       // Sin esperas antes de hablar: el móvil exige que la voz salga del toque
       navigator.wakeLock?.request("screen").then(w => wakeLock = w).catch(() => {});
+      running = true;
       for (const ex of list) {
+        await gate();
         if (id !== run) return;
         currentExId = ex.id;
         if (routine) { activeBlock = "all"; postureFilter = "all"; renderSession(); }
         if (!await guideExercise(ex, id)) return;
+        if (!routine) running = false;
         if (routine) await wait(5000);
       }
+      if (id === run) running = false;
       if (id === run && routine) speakText("Rutina terminada. Descansa un momento.");
     }
 
@@ -1030,6 +1057,7 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
       };
     });
 
+    document.getElementById("breathOrb").onclick = togglePause;
     document.getElementById("btnSpeak").onclick = () => startGuide(false);
     document.getElementById("btnRoutine").onclick = () => startGuide(true);
     document.getElementById("btnStopVoice").onclick = stopTutor;
