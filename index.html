@@ -366,6 +366,25 @@
     .ex-row.sem-verde::after,.ex-row.sem-ambar::after,.ex-row.sem-rojo::after{font-size:11px;font-weight:700;margin-left:6px}
     .ex-row.sem-verde::after{content:"Bien"}.ex-row.sem-ambar::after{content:"Precaución"}.ex-row.sem-rojo::after{content:"Parar"}
   </style>
+  <style>
+    .fold summary{font-size:25px}
+    #blocksFold{padding:10px 14px}
+    #blocksFold summary{display:grid;grid-template-columns:1fr auto;row-gap:8px}
+    #blocksFold summary::after{grid-column:2;grid-row:1;font-size:24px}
+    #blocksFold summary small{grid-column:1/-1;text-align:left;font:700 20px/1.3 'Cormorant Garamond',serif;background:#E6C3B8;border:1px solid #C5A059;border-radius:14px;padding:12px 14px}
+    #blocksFold .blocks-bar{display:grid;grid-template-columns:1fr;gap:8px;width:100%;max-width:100%;margin:0;padding:0;overflow:visible}
+    #blocksFold .block-tab{width:100%;font-size:17px;line-height:1.3;text-align:left;white-space:normal;min-height:50px;padding:12px 14px}
+    .ex-row.sem-verde{background:#DDBFB2;border-left:6px solid #9A9F7E}
+    .ex-row.sem-ambar{background:#EAD6C7;border-left:6px solid #C99A3B}
+    .ex-row.sem-rojo{background:#F8EAE1;border-left:6px solid #C4764F}
+    .ex-row[class*="sem-v"] *,.ex-row[class*="sem-a"] .ex-select-btn *{color:#4A3728}
+    .ex-row.sem-verde::after,.ex-row.sem-ambar::after,.ex-row.sem-rojo::after{content:none}
+    .prev-pill.pill-verde,.traffic-btn.selected-verde{background:#D6D9BC;border-color:#9A9F7E;color:#4A3728}
+    .prev-pill.pill-ambar,.traffic-btn.selected-ambar{background:#EDCF82;border-color:#C99A3B;color:#4A3728}
+    .prev-pill.pill-rojo,.traffic-btn.selected-rojo{background:#EBB596;border-color:#C4764F;color:#4A3728}
+    .prev-dot.verde{background:#7E845F}.prev-dot.ambar{background:#A87B1F}.prev-dot.rojo{background:#A9572F}
+    @media(max-width:700px){.ex-row .prev-pill{font-size:11px;white-space:nowrap}.ex-row{flex-wrap:wrap}.ex-row .prev-pill{margin-left:auto}}
+  </style>
 </head>
 <body>
   <div class="app-shell">
@@ -472,7 +491,7 @@
           </div>
 
           <div class="control-box" style="margin-top:12px">
-            <label for="voiceSelect">Voz de la guía (versión 12)</label>
+            <label for="voiceSelect">Voz de la guía (versión 13)</label>
             <select id="voiceSelect"><option value="">Automática (España)</option></select>
           </div>
 
@@ -680,7 +699,7 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
       const bar = document.getElementById("blocksBar");
       bar.innerHTML = "";
       bar.onclick = e => { if (e.target.closest("button")) document.getElementById("blocksFold").open = false; };
-      document.getElementById("blockNow").textContent = activeBlock === "all" ? "Todos" : catalog.find(e => shortBlock(e.bloque) === activeBlock).bloque;
+      document.getElementById("blockNow").textContent = activeBlock === "all" ? "Todos" : catalog.find(e => shortBlock(e.bloque) === activeBlock).bloque.replace(/^Bloque\s*/i, "");
 
       const allBtn = document.createElement("button");
       allBtn.type = "button";
@@ -694,7 +713,7 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "block-tab" + (activeBlock === b ? " active" : "");
-        btn.textContent = `${catalog.find(e => shortBlock(e.bloque) === b).bloque} (${count})`;
+        btn.textContent = `${catalog.find(e => shortBlock(e.bloque) === b).bloque.replace(/^Bloque\s*/i, "")} (${count})`;
         btn.onclick = () => { activeBlock = b; renderSession(); };
         bar.appendChild(btn);
       });
@@ -777,7 +796,16 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
 
         row.appendChild(cb);
         row.appendChild(btn);
-        if (prev) row.appendChild(prevBadge);
+        const sem = getExOverride(ex.id).semaforo;
+        const last = Object.keys(state.history).filter(d => state.history[d].semByEx?.[ex.id]).sort().pop();
+        if (sem) {
+          const txt = last ? `${last.slice(8)}/${last.slice(5,7)}` : "";
+          const word = { verde: "Bien", ambar: "Precaución", rojo: "Parar" }[sem];
+          prevBadge.className = "prev-pill pill-" + sem;
+          prevBadge.title = `${word} ${txt}`;
+          prevBadge.innerHTML = `<span class="prev-dot ${sem}"></span>${word}${txt ? " · " + txt : ""}`;
+        }
+        if (sem || prev) row.appendChild(prevBadge);
         listEl.appendChild(row);
       });
 
@@ -1108,7 +1136,6 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
         const sem = btn.dataset.sem;
         const current = getExOverride(currentExId).semaforo;
         const nextSem = current === sem ? "" : sem;
-        updateOverride({ semaforo: nextSem });
         const ex = catalog.find(e => e.id === currentExId);
         if (nextSem) {
           const entry = state.history[todayISO] || { minutes: 0, byBlock: {}, semByEx: {} };
@@ -1117,6 +1144,7 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
           state.history[todayISO] = entry;
           saveState();
         }
+        updateOverride({ semaforo: nextSem });
         if (nextSem === "rojo") {
           stopTutor();
           speakText(ex?.guion_voz_dolor || "Paramos aquí. Descansa.");
