@@ -405,6 +405,14 @@
     @media(max-width:700px){.nav-pill{padding-left:10px;padding-right:10px;font-size:13px}}
   </style>
   <style>body:has(#view-config:not(.hidden)) :is(.hero-grid,.stats-strip){display:none}</style>
+  <style>.plan-box strong{width:100%}.preset-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}#btnSaveMine{width:100%}</style>
+  <style>
+    .preset-row .chip{font-weight:700;color:#4A3728}
+    .preset-row .chip[data-preset="muy"]{background:#C9CCA9;border-color:#9A9F7E}
+    .preset-row .chip[data-preset="sencillo"]{background:#EDCF82;border-color:#C99A3B}
+    .preset-row .chip[data-preset="medio"]{background:#EBB596;border-color:#C4764F}
+    .preset-row #btnMine{background:#98685A;border-color:#98685A;color:#fff}
+  </style>
 </head>
 <body>
   <div class="app-shell">
@@ -439,6 +447,14 @@
         </div>
 
         <div class="plan-box">
+          <strong>Entrenos preparados</strong>
+          <div class="preset-row">
+            <button type="button" class="chip" data-preset="muy">Muy sencillo</button>
+            <button type="button" class="chip" data-preset="sencillo">Sencillo</button>
+            <button type="button" class="chip" data-preset="medio">Medio</button>
+            <button type="button" class="chip" id="btnMine">Mi rutina</button>
+          </div>
+          <button type="button" class="chip" id="btnSaveMine">Guardar como mi rutina</button>
           <label for="allReps">Repeticiones para todos</label>
           <input type="number" id="allReps" min="1" max="20" value="4" inputmode="numeric">
           <button type="button" class="chip" id="btnAllReps">Aplicar a todos</button>
@@ -578,7 +594,7 @@
         <label for="userName">Tu nombre</label>
         <input type="text" id="userName" maxlength="30" autocomplete="given-name" placeholder="Escribe tu nombre">
         <div class="control-box" style="margin-top:12px">
-            <label for="voiceSelect">Voz de la guía (versión 15)</label>
+            <label for="voiceSelect">Voz de la guía (versión 17)</label>
             <select id="voiceSelect"><option value="">Automática (España)</option></select>
           </div>
         <button type="button" class="btn-ghost" id="btnTestVoice">Probar voz</button>
@@ -1227,6 +1243,29 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
     document.getElementById("btnPlan").onclick = planSession;
     document.getElementById("btnMarkAll").onclick = () => { setAll(() => ({ incluir: "Sí (incluir hoy)" })); say("Todos marcados."); };
     document.getElementById("breathOrb").onclick = togglePause;
+    const MUY = ["01","02","04a","04b","14","15","33"];
+    const SENCILLO = [...MUY,"05a","05b","06a","19","20"];
+    const PRESETS = { muy: MUY, sencillo: SENCILLO, medio: [...SENCILLO,"07","09","13a","13b","26","28","30"] };
+    function useRoutine(ids, name) {
+      postureFilter = "all"; activeBlock = "all";
+      document.querySelectorAll("#postureFilters .chip").forEach(c => c.classList.toggle("active", c.dataset.posture === "all"));
+      setAll(e => ({ incluir: ids.includes(e.id) ? "Sí (incluir hoy)" : "Otro día (posponer)" }));
+      const list = catalog.filter(e => ids.includes(e.id) && getExOverride(e.id).semaforo !== "rojo");
+      const skipped = ids.length - list.length;
+      const min = Math.round(list.reduce((t, e) => t + seconds(e), 0) / 60);
+      if (list.length) { currentExId = list[0].id; renderSession(); }
+      say(`${name}: ${list.length} ejercicios, unos ${min} minutos.${skipped ? ` Se saltan ${skipped} marcados como «Parar».` : ""} Pulsa «Guiar rutina».`);
+    }
+    document.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => useRoutine(PRESETS[b.dataset.preset], b.textContent));
+    document.getElementById("btnSaveMine").onclick = () => {
+      const ids = catalog.filter(e => getExOverride(e.id).incluir.startsWith("Sí")).map(e => e.id);
+      if (!ids.length) return say("Marca primero algún ejercicio en la lista.");
+      state.miRutina = ids; saveState();
+      say(`Guardada tu rutina con ${ids.length} ejercicios.`);
+    };
+    document.getElementById("btnMine").onclick = () => state.miRutina?.length
+      ? useRoutine(state.miRutina, "Mi rutina")
+      : say("Aún no la tienes: marca tus ejercicios y pulsa «Guardar como mi rutina».");
     function readName() { try { return localStorage.getItem("atelier_nombre") || ""; } catch (e) { return ""; } }
     const $id = x => document.getElementById(x);
     const hello = n => $id("hello").textContent = n ? `Hola, ${n}` : "";
