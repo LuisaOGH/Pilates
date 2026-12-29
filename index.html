@@ -413,6 +413,24 @@
     .preset-row .chip[data-preset="medio"]{background:#EBB596;border-color:#C4764F}
     .preset-row #btnMine{background:#98685A;border-color:#98685A;color:#fff}
   </style>
+  <style>
+    .ex-row,.ex-row.active,.ex-row.sem-verde,.ex-row.sem-ambar,.ex-row.sem-rojo{background:var(--bg-cream)}
+    .ex-row:not(.active){border-top:1px solid var(--border-soft);border-right:1px solid var(--border-soft);border-bottom:1px solid var(--border-soft)}
+    .plan-sep{width:100%;border:0;border-top:1px solid #C9A99B;margin:6px 0}
+    #feelBox{margin:14px 0 8px}#feelBox p{margin:0 0 8px;font-weight:700;font-size:14px}
+    .feel-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    .feel-row button{min-height:44px;border-radius:12px;border:1px solid;color:#4A3728;font-weight:700;font-size:12px;padding:6px}
+    .feel-row button[aria-pressed="true"]{box-shadow:0 0 0 2px #4A3728}
+    .feel-row [data-feel="verde"]{background:#C9CCA9;border-color:#9A9F7E}
+    .feel-row [data-feel="ambar"]{background:#EDCF82;border-color:#C99A3B}
+    .feel-row [data-feel="rojo"]{background:#EBB596;border-color:#C4764F}
+    .cal-day.feel-verde{background:#C9CCA9;border-color:#9A9F7E}
+    .cal-day.feel-ambar{background:#EDCF82;border-color:#C99A3B}
+    .cal-day.feel-rojo{background:#EBB596;border-color:#C4764F}
+    #dayBars[data-feel="verde"] em{background:#9A9F7E}
+    #dayBars[data-feel="ambar"] em{background:#C99A3B}
+    #dayBars[data-feel="rojo"] em{background:#C4764F}
+  </style>
 </head>
 <body>
   <div class="app-shell">
@@ -455,6 +473,8 @@
             <button type="button" class="chip" id="btnMine">Mi rutina</button>
           </div>
           <button type="button" class="chip" id="btnSaveMine">Guardar como mi rutina</button>
+          <hr class="plan-sep">
+          <strong>Define tu entreno de hoy</strong>
           <label for="allReps">Repeticiones para todos</label>
           <input type="number" id="allReps" min="1" max="20" value="4" inputmode="numeric">
           <button type="button" class="chip" id="btnAllReps">Aplicar a todos</button>
@@ -594,7 +614,7 @@
         <label for="userName">Tu nombre</label>
         <input type="text" id="userName" maxlength="30" autocomplete="given-name" placeholder="Escribe tu nombre">
         <div class="control-box" style="margin-top:12px">
-            <label for="voiceSelect">Voz de la guía (versión 17)</label>
+            <label for="voiceSelect">Voz de la guía</label>
             <select id="voiceSelect"><option value="">Automática (España)</option></select>
           </div>
         <button type="button" class="btn-ghost" id="btnTestVoice">Probar voz</button>
@@ -622,6 +642,14 @@
             <button class="btn-ghost" id="btnAddDemoDay">Añadir sesión rápida hoy (+5 min)</button>
           </div>
           <div class="calendar-grid" id="calendarGrid"></div>
+          <div id="feelBox">
+            <p id="feelTitle"></p>
+            <div class="feel-row">
+              <button type="button" data-feel="verde">Bien</button>
+              <button type="button" data-feel="ambar">Regular</button>
+              <button type="button" data-feel="rojo">Podría estar mejor</button>
+            </div>
+          </div>
           <div class="meta-note" id="selectedDayDetail">Selecciona un día para ver el detalle de minutos y bloques.</div>
         </div>
 
@@ -1097,7 +1125,7 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
         const mins = rec?.minutes || 0;
         const cell = document.createElement("button");
         cell.type = "button";
-        cell.className = "cal-day" + (mins > 0 ? " has-session" : "") + (state.selectedDay === iso ? " selected" : "");
+        cell.className = "cal-day" + (mins > 0 ? " has-session" : "") + (state.selectedDay === iso ? " selected" : "") + (state.dayFeel?.[iso] ? " feel-" + state.dayFeel[iso] : "");
         cell.innerHTML = `<span>${dt.getDate()}</span>${mins > 0 ? `<span class="cal-min">${Math.round(mins)}m</span>` : ""}`;
         cell.onclick = () => {
           state.selectedDay = iso;
@@ -1112,6 +1140,18 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
       }
 
       const day = state.selectedDay || todayISO;
+      const feel = state.dayFeel?.[day] || "";
+      document.getElementById("feelTitle").textContent = `¿Cómo te sentiste el ${day.slice(8)}/${day.slice(5,7)}?`;
+      document.getElementById("dayBars").dataset.feel = feel;
+      document.querySelectorAll("[data-feel]").forEach(b => {
+        if (b.tagName !== "BUTTON") return;
+        b.setAttribute("aria-pressed", b.dataset.feel === feel);
+        b.onclick = () => {
+          state.dayFeel = state.dayFeel || {};
+          state.dayFeel[day] = feel === b.dataset.feel ? "" : b.dataset.feel;
+          saveState(); renderHistory();
+        };
+      });
       const data = state.history[day]?.byBlock || {};
       const names = [...new Set(catalog.map(e => e.bloque))].sort((a, b) => a.localeCompare(b, "es", { numeric: true }));
       const max = Math.max(1, ...Object.values(data));
@@ -1279,7 +1319,7 @@ window.IMAGENES={"01": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDA
     $id("btnResetNo").onclick = () => $id("resetConfirm").classList.add("hidden");
     $id("btnResetYes").onclick = () => {
       stopTutor();
-      Object.assign(state, { overrides: {}, history: {}, done: {}, selectedDay: todayISO });
+      Object.assign(state, { overrides: {}, history: {}, done: {}, dayFeel: {}, selectedDay: todayISO });
       saveState(); renderSession(); renderHistory(); renderGoalUI(); updateKPIs();
       $id("resetConfirm").classList.add("hidden");
       $id("resetMsg").textContent = "Datos borrados.";
